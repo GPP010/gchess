@@ -4,161 +4,71 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ajedrez</title>
+<meta name="description" content="Ajedrez para el móvil, con rivales de distinto nivel. Funciona sin conexión.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ajedrez">
-<meta name="theme-color" content="#262421">
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-  body { background: #262421; color: #eee; font-family: system-ui, sans-serif; min-height: 100dvh;
-         display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-         padding: calc(12px + env(safe-area-inset-top)) 8px calc(12px + env(safe-area-inset-bottom));
-         user-select: none; -webkit-user-select: none; touch-action: manipulation; }
-  #status { font-size: 19px; font-weight: 600; min-height: 26px; text-align: center; }
-  #board { --size: min(100vw - 16px, 100dvh - 230px, 560px); width: var(--size); height: var(--size);
-           display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); border-radius: 6px; overflow: hidden; }
-  .sq { border: 0; background: #ecd9b9; position: relative; display: flex; align-items: center; justify-content: center;
-        font-size: calc(var(--size) / 8 * .8); line-height: 1; font-family: "Apple Symbols", "Segoe UI Symbol", "Noto Sans Symbols2", serif; }
-  .sq.dark { background: #ae8a68; }
-  .sq.last { box-shadow: inset 0 0 0 100px rgba(246, 230, 80, .45); }
-  .sq.sel { box-shadow: inset 0 0 0 100px rgba(60, 150, 80, .6); }
-  .sq.check { background: #d9534f; }
-  .sq.move::after { content: ""; position: absolute; width: 30%; height: 30%; border-radius: 50%; background: rgba(20, 80, 30, .45); }
-  .sq.move.take::after { width: 90%; height: 90%; background: none; border: 4px solid rgba(20, 80, 30, .55); }
-  .w { color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 2px #000; }
-  .b { color: #111; text-shadow: 0 0 2px rgba(255,255,255,.55); }
-  .bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
-  button.ctl, select { background: #45423d; color: #eee; border: 0; border-radius: 8px; padding: 11px 14px; font-size: 16px; font-family: inherit; }
-  dialog { margin: auto; border: 0; border-radius: 12px; background: #3a3733; padding: 12px; }
-  dialog::backdrop { background: rgba(0,0,0,.6); }
-  dialog button { font-size: 46px; width: 62px; height: 62px; border: 0; border-radius: 8px; background: #ae8a68; margin: 2px; }
-</style>
+<meta name="theme-color" content="#15211d">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="status" role="status"></div>
-<div id="board"></div>
-<div class="bar">
-  <select id="mode" aria-label="Rival">
-    <option value="2">2 jugadores</option>
-    <option value="easy">Contra el móvil (fácil)</option>
-    <option value="hard">Contra el móvil (normal)</option>
-  </select>
-  <button class="ctl" id="undo">Deshacer</button>
-  <button class="ctl" id="flip">Girar</button>
-  <button class="ctl" id="reset">Nueva</button>
-</div>
-<dialog id="promo"></dialog>
-<script src="chess.js"></script>
-<script>
-const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
-const NAME = { k: 'rey', q: 'dama', r: 'torre', b: 'alfil', n: 'caballo', p: 'peón' };
-const $ = id => document.getElementById(id);
-const STORE = 'ajedrez-v1';
-let history = [Chess.initial()], played = [], flipped = false, mode = '2', selected = -1, timer = null;
+<main id="app">
+  <header>
+    <div><h1 id="title">Ajedrez</h1><p id="status" role="status"></p></div>
+    <button class="icon" id="open-settings" aria-label="Ajustes y estadísticas"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+  </header>
+  <section class="player" id="top"></section>
+  <div id="evalbar" hidden><i></i><span></span></div>
+  <div id="board"></div>
+  <section class="player" id="bottom"></section>
+  <div id="graph" hidden></div>
+  <div id="moves" aria-label="Jugadas"></div>
+  <nav>
+    <button id="new"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nueva</button>
+    <button id="undo"><svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10"/></svg>Deshacer</button>
+    <button id="hint"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M8.5 15c-2-1.3-3-3.2-3-5.5a6.5 6.5 0 0 1 13 0c0 2.3-1 4.2-3 5.5z"/></svg><span>Pista</span></button>
+    <button id="resign"><svg viewBox="0 0 24 24"><path d="M6 21V4M6 5h12l-3 4 3 4H6"/></svg>Rendirse</button>
+    <button id="prev" aria-label="Jugada anterior"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button id="next" aria-label="Jugada siguiente"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  </nav>
+</main>
 
-try {
-  const saved = JSON.parse(localStorage.getItem(STORE));
-  if (saved && saved.history.length) ({ history, played, flipped, mode } = saved);
-} catch {}
-const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ history, played, flipped, mode })); } catch {} };
-const state = () => history[history.length - 1];
-const botTurn = () => mode !== '2' && state().turn === 'b';
+<dialog id="dlg-new" aria-label="Partida nueva">
+  <h2>Partida nueva</h2>
+  <div class="seg" data-key="mode"><button data-v="bot">Contra el móvil</button><button data-v="two">2 jugadores</button></div>
+  <div id="bot-options">
+    <div class="elo"><output id="elo-num"></output><div><b id="elo-name"></b><span id="elo-odds"></span></div></div>
+    <input type="range" id="elo" min="0" step="1" aria-label="Nivel del rival en Elo">
+    <h3>Tus piezas</h3>
+    <div class="seg" data-key="color"><button data-v="w">Blancas</button><button data-v="r">Al azar</button><button data-v="b">Negras</button></div>
+  </div>
+  <h3>Tiempo por jugador</h3>
+  <div class="seg wrap" data-key="clock"><button data-v="0">Sin reloj</button><button data-v="3+2">3+2</button><button data-v="5+0">5 min</button><button data-v="10+0">10 min</button><button data-v="15+10">15+10</button></div>
+  <button class="main" id="start">Empezar</button>
+</dialog>
 
-function result() {
-  const s = state();
-  if (!Chess.moves(s).length)
-    return Chess.inCheck(s) ? `Jaque mate: ganan las ${s.turn === 'w' ? 'negras' : 'blancas'}` : 'Tablas por ahogado';
-  if (s.half >= 100) return 'Tablas: regla de los 50 movimientos';
-  if (Chess.deadPosition(s.board)) return 'Tablas: material insuficiente';
-  const k = Chess.key(s);
-  if (history.filter(h => Chess.key(h) === k).length >= 3) return 'Tablas por triple repetición';
-  return null;
-}
+<dialog id="dlg-end" aria-label="Fin de la partida">
+  <h2 id="end-title"></h2><p id="end-text"></p><div id="end-rating"></div>
+  <button class="main" id="review">Analizar la partida</button>
+  <div class="row"><button class="ghost" id="rematch">Revancha</button><button class="ghost" data-close>Ver tablero</button></div>
+</dialog>
 
-function render() {
-  const s = state(), end = result(), last = played[played.length - 1];
-  const targets = selected >= 0 ? Chess.moves(s).filter(m => m.from === selected).map(m => m.to) : [];
-  const check = Chess.inCheck(s) ? s.board.indexOf(s.turn === 'w' ? 'K' : 'k') : -1;
-  $('board').replaceChildren(...Array.from({ length: 64 }, (_, n) => {
-    const i = flipped ? 63 - n : n, p = s.board[i], el = document.createElement('button');
-    el.className = 'sq';
-    if (((i >> 3) + i) & 1) el.classList.add('dark');
-    if (last && (last.from === i || last.to === i)) el.classList.add('last');
-    if (i === check) el.classList.add('check');
-    if (i === selected) el.classList.add('sel');
-    if (targets.includes(i)) { el.classList.add('move'); if (p) el.classList.add('take'); }
-    if (p) {
-      const piece = document.createElement('span');
-      piece.className = Chess.color(p);
-      piece.textContent = GLYPH[p.toLowerCase()] + '\uFE0E';
-      el.append(piece);
-    }
-    const square = 'abcdefgh'[i & 7] + (8 - (i >> 3));
-    el.setAttribute('aria-label', p ? `${square} ${NAME[p.toLowerCase()]} ${Chess.color(p) === 'w' ? 'blanco' : 'negro'}` : square);
-    el.onclick = () => tap(i);
-    return el;
-  }));
-  $('status').textContent = end || (botTurn() ? 'Pensando…' :
-    `Juegan las ${s.turn === 'w' ? 'blancas' : 'negras'}${check >= 0 ? ' · ¡Jaque!' : ''}`);
-  $('mode').value = mode;
-  $('undo').disabled = !played.length;
-}
+<dialog id="dlg-settings" aria-label="Ajustes y estadísticas">
+  <h2>Tu progreso</h2>
+  <div class="stats" id="stats"></div>
+  <h2>Ajustes</h2>
+  <h3>Tablero</h3>
+  <div class="themes" id="themes"></div>
+  <div id="toggles"></div>
+  <div class="row"><button class="ghost" id="copy">Copiar partida (PGN)</button><button class="ghost" data-close>Cerrar</button></div>
+</dialog>
 
-function tap(i) {
-  if (result() || botTurn()) return;
-  const s = state();
-  const options = Chess.moves(s).filter(m => m.from === selected && m.to === i);
-  if (options.length > 1) return choosePromotion(options);
-  if (options.length) return play(options[0]);
-  selected = Chess.color(s.board[i]) === s.turn && i !== selected ? i : -1;
-  render();
-}
-
-function choosePromotion(options) {
-  const d = $('promo');
-  d.replaceChildren(...options.map(m => {
-    const b = document.createElement('button');
-    b.className = state().turn;
-    b.textContent = GLYPH[m.promo] + '\uFE0E';
-    b.setAttribute('aria-label', 'Coronar ' + NAME[m.promo]);
-    b.onclick = () => { d.close(); play(m); };
-    return b;
-  }));
-  d.showModal();
-}
-
-function play(m) {
-  history.push(Chess.apply(state(), m));
-  played.push(m);
-  selected = -1;
-  save(); render(); botMove();
-}
-
-function botMove() {
-  clearTimeout(timer);
-  if (!botTurn() || result()) return;
-  // La pausa deja que la pantalla se repinte antes de calcular.
-  timer = setTimeout(() => play(Chess.best(state(), mode === 'hard' ? 3 : 1, history.map(Chess.key))), 250);
-}
-
-function stop() { clearTimeout(timer); selected = -1; if ($('promo').open) $('promo').close(); }
-
-$('undo').onclick = () => {
-  stop();
-  do { if (!played.length) break; history.pop(); played.pop(); } while (botTurn());
-  save(); render(); botMove();
-};
-$('reset').onclick = () => {
-  if (played.length && !confirm('¿Empezar una partida nueva?')) return;
-  stop(); history = [Chess.initial()]; played = []; save(); render();
-};
-$('flip').onclick = () => { flipped = !flipped; save(); render(); };
-$('mode').onchange = e => { stop(); mode = e.target.value; save(); render(); botMove(); };
-
-render(); botMove();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-</script>
+<dialog id="dlg-promo" aria-label="Elige la pieza"><div class="promo"></div></dialog>
+<dialog id="dlg-ask"><h2></h2><p></p><div class="row"><button class="ghost" value="no">Cancelar</button><button class="main" value="yes"></button></div></dialog>
+<div id="toast" role="status"></div>
+<script src="chess.js"></script><script src="openings.js"></script><script src="pieces.js"></script><script src="app.js"></script>
 </body>
 </html>

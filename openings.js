@@ -1,0 +1,22 @@
+// Aperturas: sirven para mostrar el nombre y para que el rival varíe su juego.
+const OPENINGS = [
+  ['Apertura de peón de rey', 'e2e4'], ['Apertura de peón de dama', 'd2d4'], ['Apertura inglesa', 'c2c4'], ['Apertura Réti', 'g1f3'],
+  ['Partida abierta', 'e2e4 e7e5'], ['Gambito de rey', 'e2e4 e7e5 f2f4'], ['Apertura vienesa', 'e2e4 e7e5 b1c3 g8f6'],
+  ['Defensa Petrov', 'e2e4 e7e5 g1f3 g8f6 f3e5 d7d6 e5f3 f6e4 d2d4'], ['Defensa Philidor', 'e2e4 e7e5 g1f3 d7d6 d2d4'],
+  ['Apertura escocesa', 'e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 g8f6'],
+  ['Apertura italiana', 'e2e4 e7e5 g1f3 b8c6 f1c4'], ['Giuoco Piano', 'e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 c2c3 g8f6 d2d3 d7d6'],
+  ['Defensa de los dos caballos', 'e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8e7'],
+  ['Apertura española', 'e2e4 e7e5 g1f3 b8c6 f1b5'], ['Española, defensa Morphy', 'e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7 f1e1 b7b5 a4b3 d7d6'],
+  ['Española, defensa berlinesa', 'e2e4 e7e5 g1f3 b8c6 f1b5 g8f6 e1g1 f6e4'],
+  ['Defensa siciliana', 'e2e4 c7c5'], ['Siciliana Najdorf', 'e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6'],
+  ['Siciliana del dragón', 'e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 g7g6'], ['Siciliana Alapín', 'e2e4 c7c5 c2c3 g8f6 e4e5 f6d5'],
+  ['Defensa francesa', 'e2e4 e7e6 d2d4 d7d5'], ['Francesa, variante del avance', 'e2e4 e7e6 d2d4 d7d5 e4e5 c7c5 c2c3 b8c6'],
+  ['Defensa Caro-Kann', 'e2e4 c7c6 d2d4 d7d5'], ['Caro-Kann clásica', 'e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 c8f5 e4g3 f5g6'],
+  ['Defensa escandinava', 'e2e4 d7d5 e4d5 d8d5 b1c3 d5a5'], ['Defensa Pirc', 'e2e4 d7d6 d2d4 g8f6 b1c3 g7g6'], ['Defensa Alekhine', 'e2e4 g8f6 e4e5 f6d5'],
+  ['Partida cerrada', 'd2d4 d7d5'], ['Gambito de dama', 'd2d4 d7d5 c2c4'], ['Gambito de dama rehusado', 'd2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c1g5 f8e7 e2e3 e8g8'],
+  ['Gambito de dama aceptado', 'd2d4 d7d5 c2c4 d5c4 g1f3 g8f6 e2e3 e7e6'], ['Defensa eslava', 'd2d4 d7d5 c2c4 c7c6 g1f3 g8f6 b1c3 d5c4'],
+  ['Sistema Londres', 'd2d4 d7d5 c1f4 g8f6 e2e3 e7e6'], ['Defensa india', 'd2d4 g8f6'],
+  ['Defensa india de rey', 'd2d4 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6 g1f3 e8g8'], ['Defensa Nimzoindia', 'd2d4 g8f6 c2c4 e7e6 b1c3 f8b4 e2e3 e8g8'],
+  ['Defensa Grünfeld', 'd2d4 g8f6 c2c4 g7g6 b1c3 d7d5'], ['Defensa holandesa', 'd2d4 f7f5 g2g3 g8f6'],
+  ['Inglesa simétrica', 'c2c4 c7c5 b1c3 b8c6'], ['Inglesa, siciliana invertida', 'c2c4 e7e5 b1c3 g8f6'],
+];
