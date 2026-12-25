@@ -1,6 +1,6 @@
 // Guarda la app en el móvil para que funcione sin conexión.
 // Al cambiar algún archivo, sube el número de versión.
-const CACHE = 'ajedrez-v2';
+const CACHE = 'ajedrez-v3';
 const FILES = ['./', 'index.html', 'style.css', 'chess.js', 'openings.js', 'pieces.js', 'app.js', 'worker.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

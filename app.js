@@ -31,6 +31,8 @@ function setView(n) {
 }
 const save = () => store('ajedrez-partida', game);
 const turn = () => (pos.side ? 'b' : 'w');
+// Cada nivel lleva una pieza como retrato, de peón a rey.
+const face = level => PIECES('ppnnbbrrqk'[level], level % 2 ? 'b' : 'w');
 const live = () => view === game.moves.length;
 const botTurn = () => game.mode === 'bot' && !game.result && turn() !== game.human;
 const canMove = () => live() && !game.result && !botTurn();
@@ -118,11 +120,11 @@ function newGame(opts) {
   rebuild(); save(); render(); botMove();
 }
 
-// El reloj empieza con la primera jugada y se para si se cierra la app.
+// El reloj empieza con la primera jugada y se para en la pantalla de inicio o al cerrar la app.
 function tick() {
   const now = Date.now(), gone = now - lastTick;
   lastTick = now;
-  if (!game.clock || game.result || !game.moves.length) return;
+  if (!game.clock || game.result || !game.moves.length || !$('home').hidden) return;
   const i = pos.side ? 1 : 0;
   game.times[i] -= gone;
   if (game.times[i] <= 0) {
@@ -197,7 +199,7 @@ function drawBoard() {
     const c = cells[i], v = visual(i), p = shown.b[to88(i)], name = Chess.name(to88(i));
     c.dataset.sq = i;
     c.style.left = (v & 7) * 12.5 + '%'; c.style.top = (v >> 3) * 12.5 + '%';
-    c.className = 'sq' + ((i >> 3) + i & 1 ? ' dark' : '') +
+    c.className = 'sq c' + v + ((i >> 3) + i & 1 ? ' dark' : '') +
       (last && (Chess.sq64(Chess.from(last)) === i || Chess.sq64(Chess.to(last)) === i) ? ' last' : '') +
       (i === selected ? ' sel' : '') + (i === check ? ' check' : '') +
       (settings.dots && targets.has(i) ? p ? ' dot cap' : ' dot' : '');
@@ -237,7 +239,7 @@ function drawPlayers() {
     const taken = [1, 2, 3, 4, 5].map(t => PIECES(KEYS[t], 'wb'[color ^ 1]).repeat(Math.max(0, [0, 8, 2, 2, 2, 1][t] - foe[t]))).join('');
     const acc = game.review && game.review.done && game.review.accuracy[color] !== null ? `<span>Precisión ${game.review.accuracy[color]} %</span>` : '';
     $(id).className = 'player' + (!game.result && turn() === c ? ' on' : '');
-    $(id).innerHTML = `<div class="disc">${PIECES('k', c)}</div><div class="who"><b>${name}<span>${elo}</span>${acc}</b><div class="taken">${taken}${lead > 0 ? `<em>+${lead}</em>` : ''}</div></div>` +
+    $(id).innerHTML = `<div class="disc${isBot && waiting === 'move' ? ' busy' : ''}">${isBot ? PIECES('ppnnbbrrqk'[game.level], c) : PIECES('k', c)}</div><div class="who"><b>${name}<span>${elo}</span>${acc}</b><div class="taken">${taken}${lead > 0 ? `<em>+${lead}</em>` : ''}</div></div>` +
       (game.clock ? `<div class="clock" data-i="${color}"></div>` : '');
   }
   drawClocks();
@@ -245,13 +247,17 @@ function drawPlayers() {
 
 function drawMoves() {
   const box = $('moves'), marks = game.review && game.review.marks || [];
-  box.replaceChildren(...sans.flatMap((s, i) => {
+  const rows = [];
+  sans.forEach((s, i) => {
     const b = el('button', view === i + 1 ? 'cur' : '', s + (marks[i] ? `<small class="${marks[i] === '?!' ? 'meh' : 'bad'}">${marks[i]}</small>` : ''));
     b.onclick = () => { setView(i + 1); render(); };
-    return i % 2 ? [b] : [el('span', '', i / 2 + 1 + '.'), b];
-  }));
+    if (!(i % 2)) rows.push(el('div', '', `<span>${i / 2 + 1}</span>`));
+    rows[rows.length - 1].append(b);
+  });
+  box.replaceChildren(...rows);
+  if (!sans.length) box.append(el('p', '', 'Aquí aparecerán las jugadas.'));
   const cur = box.querySelector('.cur');
-  box.scrollLeft = cur ? cur.offsetLeft - box.offsetLeft - box.clientWidth / 2 + cur.offsetWidth / 2 : 0;
+  box.scrollTop = cur ? cur.offsetTop - box.offsetTop - box.clientHeight / 2 + cur.offsetHeight / 2 : 0;
 }
 
 function drawReview() {
@@ -261,7 +267,7 @@ function drawReview() {
   if (!on) return;
   const s = r.scores[view], w = winChance(s), mate = MATE - Math.abs(s);
   $('evalbar').firstChild.style.transform = `scaleX(${w / 100})`;
-  $('evalbar').lastChild.textContent = mate < 500 ? (mate ? `Mate en ${Math.ceil(mate / 2)}` : 'Mate') : (s > 0 ? '+' : '') + (s / 100).toFixed(1).replace('.', ',');
+  $('evalbar').lastChild.textContent = mate < 500 ? (mate ? `Mate en ${Math.ceil(mate / 2)}` : 'Mate') : (s >= 5 ? '+' : '') + (Math.abs(s) < 5 ? 0 : s / 100).toFixed(1).replace('.', ',');
   const n = Math.max(1, r.scores.length - 1), pts = r.scores.map((v, i) => `${i / n * 100},${100 - winChance(v)}`).join(' ');
   $('graph').innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Ventaja a lo largo de la partida"><polygon points="0,100 ${pts} 100,100" fill="#fbf6ea"/><path d="M0 50H100" stroke="#8a8a80" vector-effect="non-scaling-stroke"/><path d="M${view / n * 100} 0V100" stroke="#e6b450" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>`;
 }
@@ -348,7 +354,7 @@ function drop(e, cancelled) {
 board.addEventListener('pointerup', e => drop(e, false));
 board.addEventListener('pointercancel', e => drop(e, true));
 addEventListener('keydown', e => {
-  if (document.querySelector('dialog[open]') || e.target.closest('#moves')) return;
+  if (!$('home').hidden || document.querySelector('dialog[open]') || e.target.closest('#moves')) return;
   if (e.key === 'ArrowLeft') { setView(view - 1); render(); }
   if (e.key === 'ArrowRight') { setView(view + 1); render(); }
 });
@@ -405,21 +411,26 @@ function drawSetup() {
   $('elo').max = LEVELS.length - 1; $('elo').value = setup.level;
   $('elo').style.setProperty('--fill', setup.level / (LEVELS.length - 1) * 100 + '%');
   $('elo').setAttribute('aria-valuetext', `${l.elo}, ${l.name}`);
-  $('elo-num').textContent = l.elo; $('elo-name').textContent = l.name;
-  $('elo-odds').textContent = `Tu Elo es ${profile.rating}: puntuarías un ${odds} %`;
+  $('elo-face').innerHTML = face(setup.level); $('elo-num').textContent = l.elo; $('elo-name').textContent = l.name;
+  $('elo-odds').textContent = (odds > 85 ? 'Muy fácil' : odds > 62 ? 'Asequible' : odds > 38 ? 'Igualado' : odds > 15 ? 'Difícil' : 'Muy difícil') + ` para tu Elo de ${profile.rating}`;
 }
 for (const seg of document.querySelectorAll('.seg')) seg.onclick = e => { const b = e.target.closest('button'); if (b) { setup[seg.dataset.key] = b.dataset.v; drawSetup(); } };
 $('elo').oninput = e => { setup.level = +e.target.value; drawSetup(); };
-$('start').onclick = () => { store('ajedrez-nueva', setup); $('dlg-new').close(); newGame(setup); };
-$('new').onclick = () => { drawSetup(); $('dlg-new').showModal(); };
+$('start').onclick = () => { store('ajedrez-nueva', setup); $('dlg-new').close(); showHome(false); newGame(setup); };
+const openSetup = mode => { if (mode) setup.mode = mode; drawSetup(); $('dlg-new').showModal(); };
+$('new').onclick = () => openSetup();
 
 function showEnd() {
   const w = game.result.winner;
+  // El rey ganador de pie; el del perdedor, tumbado.
+  const mineColor = game.mode === 'two' ? w || 'w' : game.human;
+  $('end-art').className = !w ? 'draw' : w === mineColor ? 'win' : 'loss';
+  $('end-art').innerHTML = PIECES('k', mineColor) + (w ? '' : PIECES('k', mineColor === 'w' ? 'b' : 'w'));
   $('end-title').textContent = !w ? 'Tablas' : game.mode === 'two' ? `Ganan las ${w === 'w' ? 'blancas' : 'negras'}` : w === game.human ? '¡Has ganado!' : 'Has perdido';
   $('end-text').textContent = REASONS[game.result.reason] + (game.mode === 'bot' && game.change === null ? (game.assisted ? '. No cuenta para tu Elo porque usaste ayuda.' : '. No cuenta para tu Elo.') : '');
   $('end-rating').innerHTML = game.change === null ? '' : `${profile.rating}<small class="${game.change < 0 ? 'down' : 'up'}">${game.change < 0 ? '−' : '+'}${Math.abs(game.change)}</small>`;
   $('review').hidden = game.moves.length < 2;
-  if (!document.querySelector('dialog[open]')) $('dlg-end').showModal();
+  if ($('home').hidden && !document.querySelector('dialog[open]')) $('dlg-end').showModal();
 }
 $('review').onclick = startReview;
 $('rematch').onclick = () => {
@@ -448,10 +459,14 @@ $('prev').onclick = () => { setView(view - 1); render(); };
 $('next').onclick = () => { setView(view + 1); render(); };
 
 const TOGGLES = [['sound', 'Sonido'], ['vibrate', 'Vibración'], ['dots', 'Mostrar jugadas posibles'], ['coords', 'Coordenadas'], ['autoflip', 'Girar el tablero en 2 jugadores']];
-function drawSettings() {
+function curveSvg() {
   const c = profile.curve, lo = Math.min(...c) - 20, hi = Math.max(...c) + 20;
-  $('stats').innerHTML = [['Tu Elo', profile.rating], ['Ganadas', profile.w], ['Tablas', profile.d], ['Perdidas', profile.l]].map(([a, b]) => `<div><b>${b}</b><span>${a}</span></div>`).join('') +
-    (c.length > 2 ? `<svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Evolución de tu Elo"><polyline fill="none" stroke="#e6b450" stroke-width="2.5" vector-effect="non-scaling-stroke" points="${c.map((v, i) => `${i / (c.length - 1) * 100},${100 - (v - lo) / (hi - lo) * 100}`).join(' ')}"/></svg>` : '');
+  if (c.length < 3) return '';
+  const pts = c.map((v, i) => `${i / (c.length - 1) * 100},${96 - (v - lo) / (hi - lo) * 92}`).join(' ');
+  return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Evolución de tu Elo"><polygon points="0,100 ${pts} 100,100" fill="#e6b450" opacity=".14"/><polyline fill="none" stroke="#e6b450" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${pts}"/></svg>`;
+}
+function drawSettings() {
+  $('stats').innerHTML = [['Tu Elo', profile.rating], ['Ganadas', profile.w], ['Tablas', profile.d], ['Perdidas', profile.l]].map(([a, b]) => `<div><b>${b}</b><span>${a}</span></div>`).join('') + curveSvg();
   $('themes').replaceChildren(...[['nogal', 'Nogal'], ['verde', 'Verde'], ['azul', 'Azul'], ['grafito', 'Grafito']].map(([id, name]) => {
     const b = el('button', '', `<i></i>${name}`); b.dataset.theme = id; b.setAttribute('aria-pressed', String(settings.theme === id));
     if (id === 'nogal') b.firstChild.style.cssText = '--light:#ead9b8;--dark:#a9764e';
@@ -473,10 +488,30 @@ $('copy').onclick = async () => {
   $('dlg-settings').close(); toast(ok ? 'Partida copiada' : 'No se pudo copiar');
 };
 
+// ---------- Pantalla de inicio ----------
+function showHome(on) {
+  $('home').hidden = !on; $('app').inert = on;
+  lastTick = Date.now();
+  if (!on) return;
+  const going = game.moves.length && !game.result, n = profile.w + profile.d + profile.l;
+  $('resume').hidden = !game.moves.length;
+  $('resume').className = going ? 'main' : 'ghost';
+  $('resume').textContent = 'Ver la última partida';
+  $('play-bot').className = going ? 'ghost' : 'main';
+  if (going) $('resume').innerHTML = `Continuar partida<small>${game.mode === 'two' ? '2 jugadores' : `Rival de ${LEVELS[game.level].elo}`} · jugada ${Math.ceil(game.moves.length / 2)}</small>`;
+  $('home-stats').innerHTML = `<span>Tu Elo</span><b>${profile.rating}</b>${curveSvg()}<em>${n ? `${profile.w} ganadas · ${profile.d} tablas · ${profile.l} perdidas` : 'Gana partidas para subirlo'}</em>`;
+}
+$('go-home').onclick = () => { save(); showHome(true); };
+$('resume').onclick = () => { showHome(false); render(); };
+$('play-bot').onclick = () => openSetup('bot');
+$('play-two').onclick = () => openSetup('two');
+$('home-stats').onclick = () => { drawSettings(); $('dlg-settings').showModal(); };
+
 // ---------- Inicio ----------
 if (game.review && !game.review.done) game.review = null;
 resetWorker(); applySettings(); rebuild(); lastTick = Date.now(); render();
-if (!game.moves.length) { drawSetup(); $('dlg-new').showModal(); } else botMove();
+showHome(true);
+if (game.moves.length) botMove();
 
 if ('serviceWorker' in navigator) {
   const had = !!navigator.serviceWorker.controller;
