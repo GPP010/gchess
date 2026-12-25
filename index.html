@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ajedrez</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ajedrez">
+<meta name="theme-color" content="#262421">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { background: #262421; color: #eee; font-family: system-ui, sans-serif; min-height: 100dvh;
+         display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+         padding: calc(12px + env(safe-area-inset-top)) 8px calc(12px + env(safe-area-inset-bottom));
+         user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+  #status { font-size: 19px; font-weight: 600; min-height: 26px; text-align: center; }
+  #board { --size: min(100vw - 16px, 100dvh - 230px, 560px); width: var(--size); height: var(--size);
+           display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); border-radius: 6px; overflow: hidden; }
+  .sq { border: 0; background: #ecd9b9; position: relative; display: flex; align-items: center; justify-content: center;
+        font-size: calc(var(--size) / 8 * .8); line-height: 1; font-family: "Apple Symbols", "Segoe UI Symbol", "Noto Sans Symbols2", serif; }
+  .sq.dark { background: #ae8a68; }
+  .sq.last { box-shadow: inset 0 0 0 100px rgba(246, 230, 80, .45); }
+  .sq.sel { box-shadow: inset 0 0 0 100px rgba(60, 150, 80, .6); }
+  .sq.check { background: #d9534f; }
+  .sq.move::after { content: ""; position: absolute; width: 30%; height: 30%; border-radius: 50%; background: rgba(20, 80, 30, .45); }
+  .sq.move.take::after { width: 90%; height: 90%; background: none; border: 4px solid rgba(20, 80, 30, .55); }
+  .w { color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 2px #000; }
+  .b { color: #111; text-shadow: 0 0 2px rgba(255,255,255,.55); }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  button.ctl, select { background: #45423d; color: #eee; border: 0; border-radius: 8px; padding: 11px 14px; font-size: 16px; font-family: inherit; }
+  dialog { margin: auto; border: 0; border-radius: 12px; background: #3a3733; padding: 12px; }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog button { font-size: 46px; width: 62px; height: 62px; border: 0; border-radius: 8px; background: #ae8a68; margin: 2px; }
+</style>
+</head>
+<body>
+<div id="status" role="status"></div>
+<div id="board"></div>
+<div class="bar">
+  <select id="mode" aria-label="Rival">
+    <option value="2">2 jugadores</option>
+    <option value="easy">Contra el móvil (fácil)</option>
+    <option value="hard">Contra el móvil (normal)</option>
+  </select>
+  <button class="ctl" id="undo">Deshacer</button>
+  <button class="ctl" id="flip">Girar</button>
+  <button class="ctl" id="reset">Nueva</button>
+</div>
+<dialog id="promo"></dialog>
+<script src="chess.js"></script>
+<script>
+const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+const NAME = { k: 'rey', q: 'dama', r: 'torre', b: 'alfil', n: 'caballo', p: 'peón' };
+const $ = id => document.getElementById(id);
+const STORE = 'ajedrez-v1';
+let history = [Chess.initial()], played = [], flipped = false, mode = '2', selected = -1, timer = null;
+
+try {
+  const saved = JSON.parse(localStorage.getItem(STORE));
+  if (saved && saved.history.length) ({ history, played, flipped, mode } = saved);
+} catch {}
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ history, played, flipped, mode })); } catch {} };
+const state = () => history[history.length - 1];
+const botTurn = () => mode !== '2' && state().turn === 'b';
+
+function result() {
+  const s = state();
+  if (!Chess.moves(s).length)
+    return Chess.inCheck(s) ? `Jaque mate: ganan las ${s.turn === 'w' ? 'negras' : 'blancas'}` : 'Tablas por ahogado';
+  if (s.half >= 100) return 'Tablas: regla de los 50 movimientos';
+  if (Chess.deadPosition(s.board)) return 'Tablas: material insuficiente';
+  const k = Chess.key(s);
+  if (history.filter(h => Chess.key(h) === k).length >= 3) return 'Tablas por triple repetición';
+  return null;
+}
+
+function render() {
+  const s = state(), end = result(), last = played[played.length - 1];
+  const targets = selected >= 0 ? Chess.moves(s).filter(m => m.from === selected).map(m => m.to) : [];
+  const check = Chess.inCheck(s) ? s.board.indexOf(s.turn === 'w' ? 'K' : 'k') : -1;
+  $('board').replaceChildren(...Array.from({ length: 64 }, (_, n) => {
+    const i = flipped ? 63 - n : n, p = s.board[i], el = document.createElement('button');
+    el.className = 'sq';
+    if (((i >> 3) + i) & 1) el.classList.add('dark');
+    if (last && (last.from === i || last.to === i)) el.classList.add('last');
+    if (i === check) el.classList.add('check');
+    if (i === selected) el.classList.add('sel');
+    if (targets.includes(i)) { el.classList.add('move'); if (p) el.classList.add('take'); }
+    if (p) {
+      const piece = document.createElement('span');
+      piece.className = Chess.color(p);
+      piece.textContent = GLYPH[p.toLowerCase()] + '\uFE0E';
+      el.append(piece);
+    }
+    const square = 'abcdefgh'[i & 7] + (8 - (i >> 3));
+    el.setAttribute('aria-label', p ? `${square} ${NAME[p.toLowerCase()]} ${Chess.color(p) === 'w' ? 'blanco' : 'negro'}` : square);
+    el.onclick = () => tap(i);
+    return el;
+  }));
+  $('status').textContent = end || (botTurn() ? 'Pensando…' :
+    `Juegan las ${s.turn === 'w' ? 'blancas' : 'negras'}${check >= 0 ? ' · ¡Jaque!' : ''}`);
+  $('mode').value = mode;
+  $('undo').disabled = !played.length;
+}
+
+function tap(i) {
+  if (result() || botTurn()) return;
+  const s = state();
+  const options = Chess.moves(s).filter(m => m.from === selected && m.to === i);
+  if (options.length > 1) return choosePromotion(options);
+  if (options.length) return play(options[0]);
+  selected = Chess.color(s.board[i]) === s.turn && i !== selected ? i : -1;
+  render();
+}
+
+function choosePromotion(options) {
+  const d = $('promo');
+  d.replaceChildren(...options.map(m => {
+    const b = document.createElement('button');
+    b.className = state().turn;
+    b.textContent = GLYPH[m.promo] + '\uFE0E';
+    b.setAttribute('aria-label', 'Coronar ' + NAME[m.promo]);
+    b.onclick = () => { d.close(); play(m); };
+    return b;
+  }));
+  d.showModal();
+}
+
+function play(m) {
+  history.push(Chess.apply(state(), m));
+  played.push(m);
+  selected = -1;
+  save(); render(); botMove();
+}
+
+function botMove() {
+  clearTimeout(timer);
+  if (!botTurn() || result()) return;
+  // La pausa deja que la pantalla se repinte antes de calcular.
+  timer = setTimeout(() => play(Chess.best(state(), mode === 'hard' ? 3 : 1, history.map(Chess.key))), 250);
+}
+
+function stop() { clearTimeout(timer); selected = -1; if ($('promo').open) $('promo').close(); }
+
+$('undo').onclick = () => {
+  stop();
+  do { if (!played.length) break; history.pop(); played.pop(); } while (botTurn());
+  save(); render(); botMove();
+};
+$('reset').onclick = () => {
+  if (played.length && !confirm('¿Empezar una partida nueva?')) return;
+  stop(); history = [Chess.initial()]; played = []; save(); render();
+};
+$('flip').onclick = () => { flipped = !flipped; save(); render(); };
+$('mode').onchange = e => { stop(); mode = e.target.value; save(); render(); botMove(); };
+
+render(); botMove();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
